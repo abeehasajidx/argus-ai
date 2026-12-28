@@ -1,0 +1,12 @@
+# Installed inside the Jupyter container (quay.io/jupyter/pyspark-notebook:spark-3.5.0).
+# Spark 3.5.0 / Scala 2.12 / Python 3.11 come with the image.
+# Reinstall after a container is recreated:
+#   docker exec course_env-jupyter-1 pip install -r /home/jovyan/work/argus-ai/requirements.txt
+xgboost
+kafka-python
+flask
+pytest
+# Already in the image: pandas, pyarrow, scikit-learn, pymongo
+#
+# Spark-Kafka connector (pulled by Spark at start-up, must match Spark 3.5.0):
+#   org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.0

@@ -1,0 +1,28 @@
+# Datasets and generated data: never committed (sizes up to ~36 GB)
+data/
+*.zip
+*.csv
+*.parquet
+
+# Trained models and run outputs
+models/
+outputs/
+spark-warehouse/
+metastore_db/
+checkpoints/
+
+# Python / Jupyter
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# Secrets and local settings
+.env
+*.env
+.claude/settings.local.json
+
+# OS
+.DS_Store
