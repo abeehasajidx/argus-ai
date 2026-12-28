@@ -1,5 +1,5 @@
 # Datasets and generated data: never committed (sizes up to ~36 GB)
-data/
+/data/
 *.zip
 *.csv
 *.parquet

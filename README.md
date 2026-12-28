@@ -11,8 +11,8 @@ type, gives a severity score, and explains why the flow was flagged.
 
 ## Data
 
-The corrected datasets from KU Leuven (Engelen et al., "Error Prevalence in NIDS datasets",
-IEEE CNS 2022), not the original CIC releases:
+The corrected datasets from KU Leuven (Liu, Engelen, Lynar, Essam and Joosen, "Error Prevalence
+in NIDS datasets: A Case Study on CIC-IDS-2017 and CSE-CIC-IDS-2018", IEEE CNS 2022), not the original CIC releases:
 <https://intrusion-detection.distrinet-research.be/CNS2022/Dataset_Download.html>
 
 - `CICIDS2017_improved.zip`: 5 CSV files, one per day
