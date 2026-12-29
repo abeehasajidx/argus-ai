@@ -65,6 +65,32 @@ they write that only 8 "from 545,438 flows" fall outside their filter, while our
 159,049 DoS Hulk flows (158,468 + 581 Attempted). The page does not say exactly which flows
 the 545,438 counts, so this may not be a contradiction, but it is unexplained.
 
+## Quick label check against the authors' published rules (option B)
+
+Instead of the paper's counts, we checked our labels against the authors' own labelling rules
+(attacker IP, victim IP, port, time window) from their documentation page. Code:
+`src/argus/data/label_rules.py`, tests: `tests/test_label_rules.py`.
+
+| Attack | Flows matching the rule | Flows with the label | Rule but not label | Label but not rule |
+|---|---:|---:|---:|---:|
+| FTP-Patator | 3,978 | 3,984 | 0 | 6 |
+| SSH-Patator | 2,988 | 2,988 | 0 | 0 |
+| DoS GoldenEye | 7,647 | 7,647 | 0 | 0 |
+| Heartbleed | 11 | 11 | 0 | 0 |
+| DDoS | 95,144 | 95,144 | 0 | 0 |
+
+"Labelled" counts include the "- Attempted" variants. Inside every rule window, every flow where
+the attacker sent no payload is labelled "Attempted", as the authors' rules say.
+
+The 6 FTP-Patator flows: correct attacker, victim and port, and they start inside the window,
+but their end time (computed as start + Flow Duration) is 0.15 to 0.24 s after the window's
+last packet. They are attack flows; the difference comes from how we compute the end time, not
+from a wrong label.
+
+**Result:** for these 5 attacks (109,774 labelled flows), the labels agree with the authors'
+published rules. The other attacks (DoS Hulk, Slowloris, Slowhttptest, web attacks,
+Infiltration, port scans, Botnet) have longer rules with many exceptions and were not checked.
+
 ## Missing and infinite values
 
 - Missing values: **none** in any column.
@@ -103,5 +129,5 @@ Duplicates that cross the train / validation / test boundary will be removed in 
 
 ## Decisions needed
 
-1. How to compare label counts with the paper (see the report to the team).
+1. Comparing counts with the paper itself is still open (needs library access to the PDF).
 2. Whether to merge "Infiltration - Portscan" into "Portscan" for the attack-type model.
