@@ -127,7 +127,10 @@ BENIGN and Portscan.
 
 Duplicates that cross the train / validation / test boundary will be removed in step 4.
 
-## Decisions needed
+## Decisions
 
-1. Comparing counts with the paper itself is still open (needs library access to the PDF).
-2. Whether to merge "Infiltration - Portscan" into "Portscan" for the attack-type model.
+1. **Decided:** "Infiltration - Portscan" is merged into "Portscan" for the attack-type model
+   (`LABEL_MERGES` in `checks.py`). Reason: identical flows; the difference is only who ran the
+   scan, visible only in removed columns. Portscan becomes 230,833 flows (159,066 + 71,767), and
+   the 14,118 conflicting rows between the two disappear. 15 classes remain.
+2. **Open:** comparing counts with the paper itself (needs library access to the PDF).

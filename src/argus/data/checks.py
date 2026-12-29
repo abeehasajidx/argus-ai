@@ -35,6 +35,18 @@ def clean_label(label: pd.Series, attempted: pd.Series) -> pd.Series:
     return out.mask(is_attempted, "BENIGN")
 
 
+# Labels that describe the same behaviour and are merged for the attack-type model.
+# "Infiltration - Portscan" (scan run from an infected inside machine) and "Portscan"
+# (scan run by the outside attacker) produce identical flows; the only difference is who
+# ran them, which lives in IP addresses we remove. Decided by the team on 2026-12-29.
+LABEL_MERGES = {"Infiltration - Portscan": "Portscan"}
+
+
+def attack_type(clean: pd.Series) -> pd.Series:
+    """Final class used for training: clean label with LABEL_MERGES applied."""
+    return clean.replace(LABEL_MERGES)
+
+
 def feature_columns(columns, include_dst_port: bool = True) -> list[str]:
     """Columns that describe flow behaviour: everything except ids and labels."""
     drop = set(IDENTIFIER_COLS) | {LABEL_COL, ATTEMPTED_COL}

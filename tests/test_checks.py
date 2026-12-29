@@ -1,7 +1,13 @@
 import numpy as np
 import pandas as pd
 
-from argus.data.checks import clean_label, duplicate_report, feature_columns, summarize_frame
+from argus.data.checks import (attack_type, clean_label, duplicate_report, feature_columns,
+                               summarize_frame)
+
+
+def test_infiltration_portscan_merged_into_portscan():
+    s = pd.Series(["Infiltration - Portscan", "Portscan", "Infiltration", "BENIGN"])
+    assert list(attack_type(s)) == ["Portscan", "Portscan", "Infiltration", "BENIGN"]
 
 
 def _frame():
