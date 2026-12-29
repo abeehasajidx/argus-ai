@@ -113,6 +113,7 @@ def clean_day(raw: DataFrame, day: str) -> tuple[DataFrame, dict]:
 def spark_session(app: str = "argus-clean") -> SparkSession:
     return (SparkSession.builder.master("local[*]").appName(app)
             .config("spark.driver.memory", "6g")
+            .config("spark.driver.maxResultSize", "4g")  # toPandas of the full 2017 set is ~1.1 GB
             .config("spark.sql.session.timeZone", "UTC")   # the CSV timestamps are UTC
             .config("spark.sql.shuffle.partitions", "16")
             .getOrCreate())
