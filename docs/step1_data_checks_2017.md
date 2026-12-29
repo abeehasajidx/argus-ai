@@ -65,31 +65,40 @@ they write that only 8 "from 545,438 flows" fall outside their filter, while our
 159,049 DoS Hulk flows (158,468 + 581 Attempted). The page does not say exactly which flows
 the 545,438 counts, so this may not be a contradiction, but it is unexplained.
 
-## Quick label check against the authors' published rules (option B)
+## Label check against the authors' own labelling code
 
-Instead of the paper's counts, we checked our labels against the authors' own labelling rules
-(attacker IP, victim IP, port, time window) from their documentation page. Code:
-`src/argus/data/label_rules.py`, tests: `tests/test_label_rules.py`.
+The paper's count table was not available, so we checked our labels a different way: we replayed
+the authors' own labelling code (`CICIDS2017_labelling_fixed_CICFlowMeter.ipynb` in
+<https://github.com/GintsEngelen/CNS2022_Code>) and compared its result with the downloaded file,
+row by row, for both `Label` and `Attempted Category`. Code: `src/argus/data/label_rules.py`,
+tests: `tests/test_label_rules.py`.
 
-| Attack | Flows matching the rule | Flows with the label | Rule but not label | Label but not rule |
+We used the code, not the web page, because the web page has typos in some rules (a unix time
+missing its leading 1 for DoS Hulk, a missing comma in a port list, a malformed time for the
+port scans), and the Friday Portscan rule appears only in the code. The code also shows that a
+flow is matched on its **start** time only.
+
+| Attack | Flows by the authors' rules | Flows in our file | Label mismatches | Attempted-category mismatches |
 |---|---:|---:|---:|---:|
-| FTP-Patator | 3,978 | 3,984 | 0 | 6 |
+| FTP-Patator | 3,984 | 3,984 | 0 | 0 |
 | SSH-Patator | 2,988 | 2,988 | 0 | 0 |
+| DoS Hulk | 159,049 | 159,049 | 0 | 0 |
 | DoS GoldenEye | 7,647 | 7,647 | 0 | 0 |
 | Heartbleed | 11 | 11 | 0 | 0 |
+| Portscan | 159,066 | 159,066 | 0 | 0 |
+| Infiltration - Portscan | 71,767 | 71,767 | 0 | 0 |
 | DDoS | 95,144 | 95,144 | 0 | 0 |
 
-"Labelled" counts include the "- Attempted" variants. Inside every rule window, every flow where
-the attacker sent no payload is labelled "Attempted", as the authors' rules say.
+Counts include "- Attempted" flows.
 
-The 6 FTP-Patator flows: correct attacker, victim and port, and they start inside the window,
-but their end time (computed as start + Flow Duration) is 0.15 to 0.24 s after the window's
-last packet. They are attack flows; the difference comes from how we compute the end time, not
-from a wrong label.
+**Result:** labels agree exactly with the authors' labelling logic for these attacks, which cover
+498,956 of the 505,431 attack flows after cleaning (**98.7%**). Not checked: DoS Slowloris,
+DoS Slowhttptest, the three web attacks, Infiltration (non-portscan) and Botnet: 6,475 flows
+(1.3%).
 
-**Result:** for these 5 attacks (109,774 labelled flows), the labels agree with the authors'
-published rules. The other attacks (DoS Hulk, Slowloris, Slowhttptest, web attacks,
-Infiltration, port scans, Botnet) have longer rules with many exceptions and were not checked.
+An earlier version of this check (web-page rules, start and end time) flagged 6 FTP-Patator
+flows ending 0.15-0.24 s after the window. The authors' code checks only the start time, so
+these flows are correctly labelled.
 
 ## Missing and infinite values
 
