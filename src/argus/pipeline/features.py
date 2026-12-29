@@ -24,7 +24,7 @@ from __future__ import annotations
 
 REMOVED = ["id", "flow_id", "src_ip", "dst_ip", "src_port", "timestamp", "attempted_category"]
 TARGETS = ["label_raw", "label", "attack_type", "is_attack"]
-NOT_FEATURES = set(REMOVED) | set(TARGETS) | {"day"}
+NOT_FEATURES = set(REMOVED) | set(TARGETS) | {"day", "split"}  # split: step 4 bookkeeping
 
 VARIANTS = ("with_dst_port", "without_dst_port")
 
