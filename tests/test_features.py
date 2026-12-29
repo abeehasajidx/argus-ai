@@ -6,7 +6,7 @@ from argus.pipeline.features import NOT_FEATURES, REMOVED, TARGETS, feature_colu
 
 COLUMNS = ["id", "flow_id", "src_ip", "src_port", "dst_ip", "dst_port", "protocol", "timestamp",
            "flow_duration", "fwd_urg_flags", "label_raw", "attempted_category", "label",
-           "attack_type", "is_attack", "day"]
+           "attack_type", "is_attack", "day", "split"]
 
 
 def test_leaky_and_target_columns_never_reach_the_model():
@@ -14,7 +14,7 @@ def test_leaky_and_target_columns_never_reach_the_model():
         cols = feature_columns(COLUMNS, variant)
         assert not set(cols) & set(REMOVED), variant
         assert not set(cols) & set(TARGETS), variant
-        assert "day" not in cols
+        assert "day" not in cols and "split" not in cols
 
 
 def test_variants_differ_only_by_dst_port():
