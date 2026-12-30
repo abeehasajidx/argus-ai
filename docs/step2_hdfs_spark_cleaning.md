@@ -1,5 +1,14 @@
 # Step 2: Load into HDFS as Parquet and clean with Spark (CIC-IDS-2017)
 
+> **Update from step 5 (one label rule changed).** "Botnet - Attempted" flows now count as
+> **Botnet**, not BENIGN. Every other "Attempted" type still becomes BENIGN.
+> Why: step 5's first test showed 2,593 of 2,934 false alarms were these flows: the five
+> infected lab PCs contacting the botnet's command server (205.174.165.73:8080). Contacting a
+> botnet server is malicious even when no attack payload is sent, so calling it "normal" was
+> wrong for this type. Effect: the same 2,099,971 rows; exactly 4,067 flows moved from BENIGN
+> to Botnet (BENIGN 1,594,540 -> 1,590,473; Botnet 736 -> 4,803). The counts below are the
+> original version. The previous HDFS data is kept in `/argus/archive/v1_attempted_all_benign/`.
+
 Owner: Insha Nadeem. Code: `src/argus/pipeline/clean.py`, `src/argus/pipeline/crosscheck.py`.
 Tests: `tests/test_clean.py`, `tests/test_crosscheck.py` (plus a shared Spark fixture in
 `tests/conftest.py`).
@@ -99,6 +108,11 @@ done
 ```
 
 ## What the teacher may ask
+
+- **Why is "Botnet - Attempted" an attack when other "Attempted" flows are normal?** Other
+  "Attempted" flows are attack tools that sent nothing harmful (e.g. a connection that failed
+  before the payload). A bot check-in means the PC is already infected and is talking to the
+  attacker; that is exactly what an analyst must see. We found it in step 5's error analysis.
 
 - **Why Parquet and not CSV?** Parquet stores columns separately, compressed and with types.
   It is about 3 times smaller here, and Spark reads only the columns a query needs.

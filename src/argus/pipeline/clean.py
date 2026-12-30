@@ -13,7 +13,9 @@ What cleaning does, and why:
    flow, so bytes/s and packets/s divide by zero). 5 of 2.1 million rows changes nothing,
    and dropping is simpler and more honest than inventing a replacement value.
 4. Labels: `label_raw` keeps the original; `label` turns "Attempted" flows into BENIGN (the
-   dataset authors' recommendation); `attack_type` additionally merges
+   dataset authors' recommendation), with ONE exception: "Botnet - Attempted" becomes Botnet
+   (step 5 decision: these are infected PCs contacting the botnet's command server, which is
+   malicious even when no payload is sent); `attack_type` additionally merges
    "Infiltration - Portscan" into "Portscan" (team decision, step 1); `is_attack` is 0/1.
 5. Identifier columns (id, Flow ID, IPs, ports, timestamp) are KEPT here. They are needed
    for the time split and duplicate checks in step 4, and are removed from the model's
@@ -87,9 +89,15 @@ def infinite_mask(columns):
     return cond
 
 
+# "Attempted" labels that stay attacks instead of becoming BENIGN (step 5 decision).
+ATTEMPTED_AS_ATTACK = {"Botnet - Attempted": "Botnet"}
+
+
 def add_labels(df: DataFrame) -> DataFrame:
     attempted = F.col("attempted_category") != -1
     label = F.when(attempted, F.lit("BENIGN")).otherwise(F.col("label_raw"))
+    for old, new in ATTEMPTED_AS_ATTACK.items():
+        label = F.when(F.col("label_raw") == old, F.lit(new)).otherwise(label)
     attack_type = label
     for old, new in LABEL_MERGES.items():
         attack_type = F.when(attack_type == old, F.lit(new)).otherwise(attack_type)

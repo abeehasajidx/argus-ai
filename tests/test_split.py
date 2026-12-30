@@ -45,3 +45,20 @@ def test_dst_port_does_not_hide_a_duplicate(spark):
 def test_time_order_check(spark):
     df = _frame(spark, [(i, "BENIGN", i, i) for i in range(100)])
     assert split.time_order_ok(split.assign_split(df).filter("split != 'gap'"))["ok"] == {"BENIGN": True}
+
+
+def test_normal_traffic_is_cut_inside_each_day(spark):
+    rows = [(i, "BENIGN", i, i) for i in range(100)] + [(1000 + i, "BENIGN", 2000 + i, i) for i in range(100)]
+    df = _frame(spark, rows).withColumn("day", split.F.when(split.F.col("id") < 1000, "monday").otherwise("friday"))
+    out = split.assign_split(df)
+    got = {(r["day"], r["split"]): r["count"] for r in out.groupBy("day", "split").count().collect()}
+    assert got[("monday", "train")] == 60 and got[("monday", "test")] == 18
+    assert got[("friday", "train")] == 60 and got[("friday", "test")] == 18
+    assert split.time_order_ok(out.filter("split != 'gap'"))["ok"] == {"BENIGN": True}
+
+
+def test_attacks_are_still_cut_over_the_whole_period(spark):
+    rows = [(i, "DDoS", i, i) for i in range(50)] + [(100 + i, "DDoS", 2000 + i, i) for i in range(50)]
+    df = _frame(spark, rows).withColumn("day", split.F.when(split.F.col("id") < 100, "monday").otherwise("friday"))
+    got = {(r["day"], r["split"]): r["count"] for r in split.assign_split(df).groupBy("day", "split").count().collect()}
+    assert got[("monday", "train")] == 50 and ("monday", "test") not in got
