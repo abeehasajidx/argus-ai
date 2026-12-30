@@ -1,5 +1,22 @@
 # Step 4: Time split inside every class, with gaps; cross-split duplicates removed (CIC-IDS-2017)
 
+> **Update from step 5: normal traffic is now cut inside each DAY.** Attacks are still cut by
+> their own time order over the whole week, as described below. Normal (BENIGN) flows are cut
+> separately for each day (each day gives 60% train, 18% validation, 18% test, with gaps).
+> Why: cut over the whole week, train had only Monday-Wednesday normal traffic and test only
+> Friday's. The alert limit set on validation (Wednesday-Thursday) did not hold on Friday's
+> normal traffic. A deployed system learns from recent traffic of every day, so every split
+> now contains every day. Together with step 2's Botnet relabelling, test false alarms fell from
+> 117 to 2.3 per 10,000 normal flows (see docs/step5_models_validation.md).
+> Side effect to state openly: each day's normal TEST traffic is that day's last ~1.5 hours.
+>
+> New totals (version 3): written 1,865,013 (train 1,259,989 / validation 305,724 / test
+> 299,300); gaps 84,004; cross-split duplicates removed 150,954 (validation 72,269, test 78,685).
+> BENIGN 954,285 / 256,001 / 249,284; Botnet 2,882 / 125 / 244 (plus 740 validation and 620
+> test bot check-ins identical to training flows, kept aside). Time order: OK for every class
+> and every day. The tables below are the original version; it is archived in HDFS under
+> `/argus/archive/v1_attempted_all_benign/` and `/argus/archive/v2_botnet_attempted_attack/`.
+
 Owner: Insha Nadeem. Code: `src/argus/pipeline/split.py`. Tests: `tests/test_split.py`.
 Input: clean Parquet from step 2 (2,099,971 rows).
 
@@ -117,6 +134,9 @@ python -m argus.pipeline.split cicids2017 outputs/step4_2017/summary.json
 - **Why not a random split?** Attack flows come in bursts of copies; a random split tests memory.
 - **Why split each class separately?** Attacks ran at different times; one date cut would leave
   some attacks only in test.
+- **Why is normal traffic cut per day but attacks are not?** Each attack ran on one day only, so
+  a per-day cut changes nothing for them. Normal traffic exists every day and changes from day
+  to day; cutting it per day makes train, validation and test all contain every day.
 - **Why remove duplicates, and why did Portscan lose 99%?** Scans are tiny and repetitive; the
   test would otherwise be mostly flows the model has seen. We keep them aside and report them
   as a separate, labelled score.

@@ -2,7 +2,7 @@
 # Spark 3.5.0 / Scala 2.12 / Python 3.11 come with the image.
 # Reinstall after a container is recreated:
 #   docker exec course_env-jupyter-1 pip install -r /home/jovyan/work/argus-ai/requirements.txt
-xgboost
+xgboost-cpu  # CPU-only build; the full "xgboost" wheel pulls a ~200 MB GPU library
 kafka-python
 flask
 pytest

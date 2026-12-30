@@ -7,7 +7,11 @@ which is what happens in real use.
 
 Why inside every class? Each attack ran at a different time (FTP-Patator on Tuesday morning,
 DDoS on Friday afternoon). One global cut by date would put whole attack types only in test.
-So every class (BENIGN and each attack type) is cut separately, by its own time order:
+So every class (BENIGN and each attack type) is cut separately, by its own time order.
+NORMAL traffic is cut inside each DAY (step 5 fix): cut over the whole week, train held only
+Monday-Wednesday normal traffic and test only Friday's, so the alert limit set on validation
+did not hold on test (normal traffic differs from day to day). A deployed system learns from
+recent traffic of every day, so now each day's normal flows give train, validation and test:
 
     | train 60% | gap 2% | validation 18% | gap 2% | test 18% |
 
@@ -44,15 +48,24 @@ ORDER = {"train": 0, "validation": 1, "test": 2}
 RARE_TEST_FLOWS = 30   # fewer test flows than this -> per-class scores are not reliable
 
 
+def split_group(df: DataFrame):
+    """The unit that is cut by time: each attack type; for BENIGN, each day separately."""
+    if "day" not in df.columns:
+        return F.col("attack_type")
+    return F.when(F.col("attack_type") == "BENIGN", F.concat_ws("|", "attack_type", "day")) \
+            .otherwise(F.col("attack_type"))
+
+
 def assign_split(df: DataFrame) -> DataFrame:
-    """Add `split` (train / validation / test / gap) by time order inside each attack_type."""
-    w = Window.partitionBy("attack_type").orderBy("timestamp", "id")
-    n = F.count(F.lit(1)).over(Window.partitionBy("attack_type"))
+    """Add `split` (train / validation / test / gap) by time order inside each split group."""
+    df = df.withColumn("_group", split_group(df))
+    w = Window.partitionBy("_group").orderBy("timestamp", "id")
+    n = F.count(F.lit(1)).over(Window.partitionBy("_group"))
     pos = (F.row_number().over(w) - 1) / n            # 0 <= pos < 1, the row's place in time
     split = F.lit("gap")
     for name, lo, hi in reversed(BOUNDS):
         split = F.when((pos >= lo) & (pos < hi), F.lit(name)).otherwise(split)
-    return df.withColumn("split", split)
+    return df.withColumn("split", split).drop("_group")
 
 
 def feature_hash(df: DataFrame) -> DataFrame:
@@ -79,15 +92,20 @@ def counts(df: DataFrame) -> dict:
 
 
 def time_order_ok(df: DataFrame) -> dict:
-    """Per class: does every train flow start before every validation flow, and so on?"""
-    agg = df.groupBy("attack_type", "split").agg(F.min("timestamp").alias("lo"), F.max("timestamp").alias("hi"))
+    """Per split group (BENIGN: per day): does every train flow start before every validation
+    flow, and so on? `ok` is reported per class (a class is OK if all its groups are)."""
+    agg = (df.withColumn("_group", split_group(df)).groupBy("attack_type", "_group", "split")
+             .agg(F.min("timestamp").alias("lo"), F.max("timestamp").alias("hi")))
     rng: dict = {}
+    cls_of: dict = {}
     for r in agg.collect():
-        rng.setdefault(r["attack_type"], {})[r["split"]] = (r["lo"], r["hi"])
-    ok = {}
-    for cls, s in rng.items():
-        pairs = [("train", "validation"), ("validation", "test")]
-        ok[cls] = all(a not in s or b not in s or s[a][1] <= s[b][0] for a, b in pairs)
+        rng.setdefault(r["_group"], {})[r["split"]] = (r["lo"], r["hi"])
+        cls_of[r["_group"]] = r["attack_type"]
+    ok: dict = {}
+    pairs = [("train", "validation"), ("validation", "test")]
+    for g, s in rng.items():
+        good = all(a not in s or b not in s or s[a][1] <= s[b][0] for a, b in pairs)
+        ok[cls_of[g]] = ok.get(cls_of[g], True) and good
     return {"ok": ok, "ranges": {c: {k: [str(v[0]), str(v[1])] for k, v in s.items()} for c, s in rng.items()}}
 
 

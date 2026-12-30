@@ -18,6 +18,8 @@ ROWS = [
      "SSH-Patator - Attempted", 3],
     [4, "d", "1.1.1.1", 1003, "2.2.2.2", 22, 6, "2017-07-04 12:00:03.000000", 7, 1.0,
      "Infiltration - Portscan", -1],
+    [5, "e", "192.168.10.5", 1004, "205.174.165.73", 8080, 6, "2017-07-04 12:00:04.000000", 7, 1.0,
+     "Botnet - Attempted", 0],
 ]
 
 
@@ -29,14 +31,16 @@ def test_snake_case_names():
 
 def test_clean_day_drops_infinite_and_fixes_labels(spark):
     out, stats = clean.clean_day(_raw(spark, ROWS), "tuesday")
-    assert stats == {"rows_in": 4, "rows_dropped_infinite": 1, "rows_out": 3}
+    assert stats == {"rows_in": 5, "rows_dropped_infinite": 1, "rows_out": 4}
     rows = {r["id"]: r for r in out.collect()}
-    assert set(rows) == {1, 3, 4}                       # row 2 (inf) is gone
+    assert set(rows) == {1, 3, 4, 5}                    # row 2 (inf) is gone
     assert rows[3]["label"] == "BENIGN"                 # Attempted -> BENIGN
     assert rows[3]["label_raw"] == "SSH-Patator - Attempted"
     assert rows[4]["attack_type"] == "Portscan"         # merged
     assert rows[4]["label"] == "Infiltration - Portscan"
-    assert [rows[i]["is_attack"] for i in (1, 3, 4)] == [0, 0, 1]
+    assert rows[5]["label"] == "Botnet"                 # exception: bot check-ins stay attacks
+    assert rows[5]["label_raw"] == "Botnet - Attempted"
+    assert [rows[i]["is_attack"] for i in (1, 3, 4, 5)] == [0, 0, 1, 1]
     assert rows[1]["day"] == "tuesday"
 
 
