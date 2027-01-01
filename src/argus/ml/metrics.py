@@ -91,3 +91,27 @@ def suspicious(report: dict, path: str = "") -> list[str]:
         elif isinstance(v, float) and k not in skip and v > SUSPICIOUS:
             hits.append(f"{p} = {v:.4f}")
     return hits
+
+
+def wilson(hits: int, n: int, z: float = 1.96) -> tuple[float, float] | None:
+    """95 % Wilson interval for a rate hits / n (None if n == 0).
+
+    Treats flows as independent. Flows of one attack session are not, so the true
+    uncertainty is somewhat larger; the interval is a lower bound on it.
+    """
+    if n == 0:
+        return None
+    p = hits / n
+    d = 1 + z * z / n
+    c = (p + z * z / (2 * n)) / d
+    h = z * np.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
+    return float(max(0.0, c - h)), float(min(1.0, c + h))
+
+
+def intervals(report: dict) -> dict:
+    """Recall and false alarms per 10k with 95 % intervals, from a detection report."""
+    det = report["attacks"] - report["missed_attacks"]
+    fa, normal = report.get("false_alarms_in_sample", report.get("false_alarms")), \
+        report.get("normal_in_sample", report.get("normal_flows"))
+    r, f = wilson(det, report["attacks"]), wilson(fa, normal)
+    return {"recall_95": r, "false_alarms_per_10k_95": None if f is None else (f[0] * 1e4, f[1] * 1e4)}

@@ -1,3 +1,4 @@
+import pytest
 import numpy as np
 import pandas as pd
 
@@ -55,3 +56,18 @@ def test_type_balanced_weights_keep_attack_total_and_equalise_types():
     assert list(w[:2]) == [1.0, 1.0]                 # normal flows unchanged
     assert abs(w[2:].sum() - 4) < 1e-9               # attack class keeps its total weight
     assert abs(w[2:5].sum() - w[5]) < 1e-9           # type A (3 flows) counts as much as B (1 flow)
+
+
+def test_wilson_interval():
+    lo, hi = M.wilson(50, 100)
+    assert lo == pytest.approx(0.4038, abs=1e-3) and hi == pytest.approx(0.5962, abs=1e-3)
+    lo, hi = M.wilson(0, 10000)
+    assert lo == 0.0 and 0 < hi < 0.0005            # zero false alarms still has an upper bound
+    assert M.wilson(0, 0) is None
+
+
+def test_intervals_from_report():
+    r = {"attacks": 100, "missed_attacks": 10, "false_alarms_in_sample": 5, "normal_in_sample": 10000}
+    out = M.intervals(r)
+    assert out["recall_95"][0] < 0.9 < out["recall_95"][1]
+    assert out["false_alarms_per_10k_95"][0] < 5 < out["false_alarms_per_10k_95"][1]
