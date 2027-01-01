@@ -1,5 +1,14 @@
 # Step 2: Load into HDFS as Parquet and clean with Spark (CIC-IDS-2017)
 
+> **Update from step 6 (2018 added; rules unchanged).** The same code cleans 2018
+> (63,195,145 rows in, 57 dropped for infinite values, 63,195,088 out). Changes: days come
+> from the raw file names (2018 files are named by date, e.g. `2018-02-14`, since it has two
+> Wednesdays, two Thursdays and three Fridays); each day is cleaned and written as its own
+> Parquet partition, so a failed run restarts from the failed day; folder names are kept as
+> text (Spark otherwise reads `day=2018-02-14` as a date); 2018 names are mapped to the 2017
+> types in `attack_type` (`NAMES_2018`, original name kept in `label`), and
+> "Botnet Ares - Attempted" stays Botnet like 2017's check-ins. 2017 output is unchanged.
+
 > **Update from step 5 (one label rule changed).** "Botnet - Attempted" flows now count as
 > **Botnet**, not BENIGN. Every other "Attempted" type still becomes BENIGN.
 > Why: step 5's first test showed 2,593 of 2,934 false alarms were these flows: the five

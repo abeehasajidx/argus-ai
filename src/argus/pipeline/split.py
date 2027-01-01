@@ -56,16 +56,31 @@ def split_group(df: DataFrame):
             .otherwise(F.col("attack_type"))
 
 
-def assign_split(df: DataFrame) -> DataFrame:
-    """Add `split` (train / validation / test / gap) by time order inside each split group."""
-    df = df.withColumn("_group", split_group(df))
-    w = Window.partitionBy("_group").orderBy("timestamp", "id")
-    n = F.count(F.lit(1)).over(Window.partitionBy("_group"))
-    pos = (F.row_number().over(w) - 1) / n            # 0 <= pos < 1, the row's place in time
+def _key(df: DataFrame) -> list[str]:
+    """Unique row key: `id` restarts in every raw file, so (day, id) when there is a day."""
+    return ["day", "id"] if "day" in df.columns else ["id"]
+
+
+def split_labels(df: DataFrame) -> DataFrame:
+    """Slim table: key, attack_type, split (train / validation / test / gap), by time order
+    inside each split group. Only these few columns are sorted, never the full rows: a window
+    over full rows holds a whole group (one 2018 day of normal traffic = 6 M rows x 90
+    columns) in one task and ran out of memory."""
+    key = _key(df)
+    slim = df.select(*key, "attack_type", "timestamp", split_group(df).alias("_group"))
+    sizes = slim.groupBy("_group").agg(F.count(F.lit(1)).alias("_n"))
+    w = Window.partitionBy("_group").orderBy("timestamp", *[k for k in key if k != "day"],
+                                             *[k for k in key if k == "day"])
+    pos = (F.row_number().over(w) - 1) / F.col("_n")   # 0 <= pos < 1, the row's place in time
     split = F.lit("gap")
     for name, lo, hi in reversed(BOUNDS):
         split = F.when((pos >= lo) & (pos < hi), F.lit(name)).otherwise(split)
-    return df.withColumn("split", split).drop("_group")
+    return slim.join(F.broadcast(sizes), "_group").select(*key, "attack_type", split.alias("split"))
+
+
+def assign_split(df: DataFrame) -> DataFrame:
+    """Add `split` (train / validation / test / gap) to every row."""
+    return df.join(split_labels(df).drop("attack_type"), _key(df))
 
 
 def feature_hash(df: DataFrame) -> DataFrame:
@@ -73,15 +88,23 @@ def feature_hash(df: DataFrame) -> DataFrame:
     return df.withColumn("fhash", F.sha2(F.concat_ws("|", *[F.col(c).cast("string") for c in cols]), 256))
 
 
+def keep_flags(slim: DataFrame, key) -> DataFrame:
+    """slim: key, split, fhash. Adds `keep` = this row's split is the earliest split in which
+    its input values occur. groupBy + join, not a window: 2018 has groups of identical flows
+    with millions of rows, which a window must hold at once."""
+    order = F.create_map(*[x for k, v in ORDER.items() for x in (F.lit(k), F.lit(v))])
+    slim = slim.withColumn("split_order", order[F.col("split")])
+    first = slim.groupBy("fhash").agg(F.min("split_order").alias("first_split_order"))
+    return (slim.join(first, "fhash")
+                .select(*key, "split", (F.col("split_order") == F.col("first_split_order")).alias("keep")))
+
+
 def drop_cross_split_duplicates(df: DataFrame) -> tuple[DataFrame, DataFrame]:
     """Keep each input-value group only in its earliest split. Returns (kept, removed)."""
-    order = F.create_map(*[x for k, v in ORDER.items() for x in (F.lit(k), F.lit(v))])
-    df = feature_hash(df).withColumn("split_order", order[F.col("split")])
-    first = F.min("split_order").over(Window.partitionBy("fhash"))
-    df = df.withColumn("first_split_order", first)
-    keep = F.col("split_order") == F.col("first_split_order")
-    extra = ["fhash", "split_order", "first_split_order"]
-    return df.filter(keep).drop(*extra), df.filter(~keep).drop(*extra)
+    key = _key(df)
+    flags = keep_flags(feature_hash(df).select(*key, "split", "fhash"), key)
+    j = df.join(flags.drop("split"), key)
+    return j.filter("keep").drop("keep"), j.filter(~F.col("keep")).drop("keep")
 
 
 def counts(df: DataFrame) -> dict:
@@ -109,31 +132,55 @@ def time_order_ok(df: DataFrame) -> dict:
     return {"ok": ok, "ranges": {c: {k: [str(v[0]), str(v[1])] for k, v in s.items()} for c, s in rng.items()}}
 
 
-def run(dataset: str = "cicids2017") -> dict:
+def run(dataset: str = "cicids2017", root: str = "/argus") -> dict:
+    """root: HDFS folder for the outputs (a temporary root is used to re-check 2017).
+
+    Memory plan for 2018 (63 M rows): the split and the duplicate check are computed on a
+    slim table (key, type, split, hash) and saved; full rows are only joined to it one day
+    at a time (about 6 M rows), so no task ever holds a large set of full rows.
+    """
     spark = spark_session("argus-split")
     df = spark.read.parquet(f"{HDFS}/argus/clean/{dataset}")
-    split = assign_split(df).filter(F.col("split") != "gap").cache()
-    before = counts(split)
-    kept, removed = drop_cross_split_duplicates(split)
-    out = f"{HDFS}/argus/splits/{dataset}"
-    kept.write.mode("overwrite").partitionBy("split").parquet(out)
-    dup_out = f"{HDFS}/argus/splits_duplicates/{dataset}"
-    removed.write.mode("overwrite").partitionBy("split").parquet(dup_out)
+    key = _key(df)
+    rows_clean = df.count()
+    tmp = f"{HDFS}{root}/tmp/split/{dataset}"
+    # 1. time split on the slim table
+    split_labels(df).filter(F.col("split") != "gap").write.mode("overwrite").parquet(f"{tmp}/labels")
+    labels = spark.read.parquet(f"{tmp}/labels")
+    before = counts(labels)
+    rows_split = sum(sum(v.values()) for v in before.values())
+    # 2. duplicate flags on the slim table (hash of the inputs + split)
+    hashed = feature_hash(df).select(*key, "fhash").join(labels.select(*key, "split"), key)
+    keep_flags(hashed, key).write.mode("overwrite").parquet(f"{tmp}/flags")
+    flags = spark.read.parquet(f"{tmp}/flags")
+    # 3. full rows, one day at a time
+    out = f"{HDFS}{root}/splits/{dataset}"
+    dup_out = f"{HDFS}{root}/splits_duplicates/{dataset}"
+    days = [r["day"] for r in df.select("day").distinct().collect()] if "day" in df.columns else [None]
+    for i, day in enumerate(sorted(days, key=str)):
+        part = df if day is None else df.filter(F.col("day") == day)
+        fl = flags if day is None else flags.filter(F.col("day") == day)
+        j = part.join(fl, key)
+        mode = "overwrite" if i == 0 else "append"
+        j.filter("keep").drop("keep").write.mode(mode).partitionBy("split").parquet(out)
+        j.filter(~F.col("keep")).drop("keep").write.mode(mode).partitionBy("split").parquet(dup_out)
+        print("written", day, flush=True)
 
-    back = spark.read.parquet(out)             # report what was written
+    back, dups = spark.read.parquet(out), spark.read.parquet(dup_out)   # report what was written
     after = counts(back)
+    dup_counts = counts(dups)
     order = time_order_ok(back)
     test_counts = {c: s.get("test", 0) for c, s in after.items()}
     summary = {
         "parquet_path": out,
         "bounds": BOUNDS,
-        "rows_clean": df.count(),
-        "rows_in_gaps": df.count() - split.count(),
-        "rows_removed_cross_split_duplicates": removed.count(),
-        "removed_by_split": {r["split"]: r["count"] for r in removed.groupBy("split").count().collect()},
-        "rows_written": back.count(),
+        "rows_clean": rows_clean,
+        "rows_in_gaps": rows_clean - rows_split,
+        "rows_removed_cross_split_duplicates": sum(sum(v.values()) for v in dup_counts.values()),
+        "removed_by_split": {r["split"]: r["count"] for r in dups.groupBy("split").count().collect()},
+        "rows_written": sum(sum(v.values()) for v in after.values()),
         "duplicates_path": dup_out,
-        "duplicates_by_class": counts(spark.read.parquet(dup_out)),
+        "duplicates_by_class": dup_counts,
         "counts_before_dedup": before,
         "counts": after,
         "time_order_ok": order["ok"],
@@ -145,7 +192,7 @@ def run(dataset: str = "cicids2017") -> dict:
 
 
 if __name__ == "__main__":
-    res = run(sys.argv[1] if len(sys.argv) > 1 else "cicids2017")
+    res = run(sys.argv[1] if len(sys.argv) > 1 else "cicids2017", sys.argv[3] if len(sys.argv) > 3 else "/argus")
     path = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else "outputs/step4_2017/summary.json")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(res, indent=2, default=str))

@@ -1,5 +1,14 @@
 # Step 4: Time split inside every class, with gaps; cross-split duplicates removed (CIC-IDS-2017)
 
+> **Update from step 6 (memory-safe version; same rules).** The 2018 split (63 M rows) ran out
+> of memory twice: sorting by time held a whole day of normal traffic (6 M full rows) in one
+> task, and the duplicate check did the same for large groups of identical flows. Now the
+> split and the duplicate check run on a slim table (row key, type, time, hash of the inputs),
+> and full rows are joined to it one day at a time. Re-run on 2017 into a temporary folder,
+> the result was identical to the old split row for row (1,865,013 kept, 150,954 duplicates,
+> same columns and types). 2018 result: 54,083,265 rows kept, 2,527,809 in gaps, 6,584,014
+> cross-split duplicates set aside, time order correct for all 12 types.
+
 > **Update from step 5: normal traffic is now cut inside each DAY.** Attacks are still cut by
 > their own time order over the whole week, as described below. Normal (BENIGN) flows are cut
 > separately for each day (each day gives 60% train, 18% validation, 18% test, with gaps).

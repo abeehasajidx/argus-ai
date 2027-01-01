@@ -58,3 +58,27 @@ def test_conversion_failure_stops_the_job(spark):
     bad[0][8] = "not-a-number"
     with pytest.raises(ValueError, match="failed to convert"):
         clean.clean_day(_raw(spark, bad), "tuesday")
+
+
+ROWS_2018 = [
+    [6, "f", "172.31.69.25", 1000, "18.219.211.138", 8080, 6, "2018-03-02 10:11:00.000000", 7, 1.0,
+     "Botnet Ares - Attempted", 0],
+    [7, "g", "18.218.115.60", 1001, "172.31.69.28", 80, 6, "2018-02-21 14:00:00.000000", 7, 1.0,
+     "DDoS-HOIC", -1],
+    [8, "h", "13.58.98.64", 1002, "172.31.69.25", 22, 6, "2018-02-14 14:00:00.000000", 7, 1.0,
+     "SSH-BruteForce", -1],
+    [9, "i", "13.58.98.64", 1003, "172.31.69.25", 21, 6, "2018-02-14 10:00:00.000000", 7, 1.0,
+     "FTP-BruteForce - Attempted", 1],
+    [10, "j", "172.31.69.24", 1004, "172.31.69.1", 443, 6, "2018-03-01 10:00:00.000000", 7, 1.0,
+     "Infiltration - NMAP Portscan", -1],
+]
+
+
+def test_2018_names_map_to_2017_types(spark):
+    out, _ = clean.clean_day(_raw(spark, ROWS_2018), "2018-02-14")
+    r = {x["id"]: x for x in out.collect()}
+    assert (r[6]["label"], r[6]["attack_type"]) == ("Botnet Ares", "Botnet")
+    assert (r[7]["label"], r[7]["attack_type"]) == ("DDoS-HOIC", "DDoS")  # tool kept in label
+    assert r[8]["attack_type"] == "SSH-Patator"
+    assert (r[9]["label"], r[9]["is_attack"]) == ("BENIGN", 0)              # attempted FTP
+    assert r[10]["attack_type"] == "Portscan"
