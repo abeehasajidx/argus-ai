@@ -39,7 +39,9 @@ def load_splits(names, dataset: str = "cicids2017") -> dict[str, pd.DataFrame]:
             split = name.removeprefix("dup_")
             src = f"{HDFS}/argus/{'splits_duplicates' if dup else 'splits'}/{dataset}"
             df = spark.read.parquet(src).filter(F.col("split") == split)
-            cols = feature_columns(df.columns, "with_dst_port") + ["attack_type", "is_attack"]
+            # `day` is bookkeeping (never a model input, see features.NOT_FEATURES); it lets the
+            # alert limit be checked day by day (step 6)
+            cols = feature_columns(df.columns, "with_dst_port") + ["attack_type", "is_attack", "day"]
             pdf = df.select(*cols).toPandas()
             p = _cache_path(dataset, split, dup)
             p.parent.mkdir(parents=True, exist_ok=True)
